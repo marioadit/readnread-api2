@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Classes;
 use App\Models\Lesson;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Storage;
 
 class LessonSeeder extends Seeder
 {
@@ -788,8 +789,10 @@ TEXT,
                 continue;
             }
 
-            foreach ($classes as $class) {
-                foreach ($lessons as $lessonData) {
+            foreach ($lessons as $index => $lessonData) {
+                $thumbnailPath = $this->ensureThumbnail($level, $index + 1, $lessonData['title']);
+
+                foreach ($classes as $class) {
                     Lesson::updateOrCreate(
                         [
                             'class_id' => $class->id,
@@ -798,6 +801,7 @@ TEXT,
                         [
                             'description' => $lessonData['description'],
                             'content' => $lessonData['content'],
+                            'thumbnail' => $thumbnailPath,
                         ]
                     );
                     $seededCount++;
@@ -806,6 +810,107 @@ TEXT,
         }
 
         $this->command?->info("Berhasil melakukan seeding {$seededCount} materi pembelajaran.");
+    }
+
+    /**
+     * Generate thumbnail JPG untuk materi jika belum tersedia dan kembalikan path relatif storage.
+     */
+    private function ensureThumbnail(string $level, int $number, string $title): string
+    {
+        $slugLevel = str_replace(' ', '', $level);
+        $filename = "lesson_{$slugLevel}_{$number}.jpg";
+        $relativeDiskPath = "thumbnails/{$filename}";
+        $fullPath = Storage::disk('public')->path($relativeDiskPath);
+
+        if (file_exists($fullPath) || !extension_loaded('gd')) {
+            return "storage/{$relativeDiskPath}";
+        }
+
+        $dir = dirname($fullPath);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        $width = 800;
+        $height = 450;
+        $img = imagecreatetruecolor($width, $height);
+
+        $palettes = [
+            'kelas 1' => [[37, 99, 235], [59, 130, 246], [219, 234, 254]],
+            'kelas 2' => [[5, 150, 105], [16, 185, 129], [209, 250, 229]],
+            'kelas 3' => [[217, 119, 6], [245, 158, 11], [254, 243, 199]],
+            'kelas 4' => [[124, 58, 237], [139, 92, 246], [237, 233, 254]],
+            'kelas 5' => [[219, 39, 119], [236, 72, 153], [252, 231, 243]],
+            'kelas 6' => [[13, 148, 136], [20, 184, 166], [204, 251, 241]],
+        ];
+
+        [$bgRgb, $accentRgb, $softRgb] = $palettes[$level] ?? [[37, 99, 235], [59, 130, 246], [219, 234, 254]];
+
+        $bgColor = imagecolorallocate($img, $bgRgb[0], $bgRgb[1], $bgRgb[2]);
+        $accentColor = imagecolorallocate($img, $accentRgb[0], $accentRgb[1], $accentRgb[2]);
+        $softColor = imagecolorallocate($img, $softRgb[0], $softRgb[1], $softRgb[2]);
+        $white = imagecolorallocate($img, 255, 255, 255);
+        $darkText = imagecolorallocate($img, 15, 23, 42);
+
+        imagefilledrectangle($img, 0, 0, $width, $height, $bgColor);
+
+        // Dekorasi geometris
+        imagefilledellipse($img, 720, 90, 280, 280, $accentColor);
+        imagefilledellipse($img, 690, 390, 200, 200, $accentColor);
+        imagefilledellipse($img, 80, 420, 160, 160, $accentColor);
+
+        $fontBold = $this->findFont([
+            'C:\\Windows\\Fonts\\segoeuib.ttf',
+            'C:\\Windows\\Fonts\\arialbd.ttf',
+            '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        ]);
+        $fontRegular = $this->findFont([
+            'C:\\Windows\\Fonts\\segoeui.ttf',
+            'C:\\Windows\\Fonts\\arial.ttf',
+            '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        ]);
+
+        $badgeText = 'MATEMATIKA  |  ' . strtoupper($level) . "  |  MATERI {$number}";
+        imagefilledrectangle($img, 56, 56, 460, 98, $softColor);
+
+        if ($fontBold) {
+            imagettftext($img, 13, 0, 74, 83, $darkText, $fontBold, $badgeText);
+
+            $wrapped = wordwrap($title, 26, "\n", true);
+            $lines = explode("\n", $wrapped);
+            $y = 175;
+            foreach (array_slice($lines, 0, 4) as $line) {
+                imagettftext($img, 28, 0, 56, $y, $white, $fontBold, $line);
+                $y += 48;
+            }
+
+            if ($fontRegular) {
+                imagettftext($img, 14, 0, 56, 395, $softColor, $fontRegular, 'Sinaumatika LMS - Bahan Ajar Matematika SD');
+            }
+        } else {
+            imagestring($img, 4, 70, 70, $badgeText, $darkText);
+            $wrapped = wordwrap($title, 42, "\n", true);
+            $y = 160;
+            foreach (array_slice(explode("\n", $wrapped), 0, 5) as $line) {
+                imagestring($img, 5, 56, $y, $line, $white);
+                $y += 28;
+            }
+        }
+
+        imagejpeg($img, $fullPath, 90);
+        imagedestroy($img);
+
+        return "storage/{$relativeDiskPath}";
+    }
+
+    private function findFont(array $candidates): ?string
+    {
+        foreach ($candidates as $path) {
+            if (file_exists($path)) {
+                return $path;
+            }
+        }
+        return null;
     }
 }
 
