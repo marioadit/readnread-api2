@@ -30,7 +30,7 @@ class ClassSeeder extends Seeder
                     [
                         'level' => "kelas {$i}",
                         'teacher_id' => $teacherId,
-                        'semester' => 'genap',
+                        'semester' => 'gasal',
                     ]
                 );
             }
