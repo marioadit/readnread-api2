@@ -55,17 +55,14 @@ class AnswerHistoryRepository implements IAnswerHistoryRepository
                 return $existingHistory;
             }
 
-            // Score baru >= score lama → gantikan yang lama.
+            // Score baru >= score lama → update history yang ada.
             // Hapus student_answers lama yang direferensikan oleh history lama.
             $oldAnswerIds = $existingHistory->student_answers_ids ?? [];
             if (!empty($oldAnswerIds)) {
                 StudentAnswer::whereIn('id', $oldAnswerIds)->delete();
             }
 
-            // Hapus record history lama
-            $existingHistory->delete();
-
-            Log::info('AnswerHistoryRepository: score baru >= score lama, menggantikan history', [
+            Log::info('AnswerHistoryRepository: score baru >= score lama, mengupdate history yang ada', [
                 'student_id' => $studentId,
                 'quiz_id' => $quizId,
                 'new_score' => $totalScore,
@@ -112,7 +109,7 @@ class AnswerHistoryRepository implements IAnswerHistoryRepository
             'percentage' => $percentageScore,
         ]);
 
-        return $this->answersHistory->create([
+        $payload = [
             'student_id' => $studentId,
             'class_id' => $class?->id,
             'quiz_id' => $quizId,
@@ -138,10 +135,17 @@ class AnswerHistoryRepository implements IAnswerHistoryRepository
             'percentage_score' => $percentageScore,
             'completion_rate' => $completionRate,
 
-            'start_time' => $startTime,
-            'end_time' => now(),
+            'start_time' => $quiz?->start_time ?? $startTime,
+            'end_time' => $quiz?->end_time,
             'submitted_at' => now(),
-        ]);
+        ];
+
+        if ($existingHistory) {
+            $existingHistory->update($payload);
+            return $existingHistory->fresh();
+        }
+
+        return $this->answersHistory->create($payload);
     }
 
     public function getAll()

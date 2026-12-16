@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             ClassSeeder::class,
             LessonSeeder::class,
+            QuizSeeder::class,
             AdditionalGuruSeeder::class,
             StudentSeeder::class,
         ]);
