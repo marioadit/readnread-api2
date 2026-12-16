@@ -2,11 +2,13 @@
 
 namespace Database\Seeders;
 
+use App\Models\EssayAnswer;
 use App\Models\Lesson;
 use App\Models\Option;
 use App\Models\Question;
 use App\Models\Quiz;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Storage;
 
 class QuizSeeder extends Seeder
 {
@@ -37,54 +39,74 @@ class QuizSeeder extends Seeder
                 continue;
             }
 
-            $template = $quizTemplates[$key];
+            $templates = isset($quizTemplates[$key]['title'])
+                ? [$quizTemplates[$key]]
+                : $quizTemplates[$key];
 
-            $quiz = Quiz::updateOrCreate(
-                [
-                    'lesson_id' => $lesson->id,
-                    'title' => $template['title'],
-                ],
-                [
-                    'description' => $template['description'],
-                    'start_time' => $startTime,
-                    'end_time' => $endTime,
-                    'is_active' => true,
-                ]
-            );
-            $quizCount++;
-
-            foreach ($template['questions'] as $qIndex => $qData) {
-                $questionOrder = $qIndex + 1;
-
-                $question = Question::updateOrCreate(
+            foreach ($templates as $template) {
+                $quiz = Quiz::updateOrCreate(
                     [
-                        'quiz_id' => $quiz->id,
-                        'order' => $questionOrder,
+                        'lesson_id' => $lesson->id,
+                        'title' => $template['title'],
                     ],
                     [
-                        'type' => 'choice_image',
-                        'question_text' => $qData['question_text'],
-                        'question_image' => null,
-                        'score' => 10,
+                        'description' => $template['description'],
+                        'start_time' => $startTime,
+                        'end_time' => $endTime,
+                        'is_active' => true,
                     ]
                 );
-                $questionCount++;
+                $quizCount++;
 
-                foreach ($qData['options'] as $oIndex => $optData) {
-                    $optionOrder = $oIndex + 1;
+                foreach ($template['questions'] as $qIndex => $qData) {
+                    $questionOrder = $qIndex + 1;
+                    $type = $qData['type'] ?? 'choice_image';
+                    $questionImage = isset($qData['image_key'])
+                        ? $this->ensureQuestionImage($qData['image_key'])
+                        : null;
 
-                    Option::updateOrCreate(
+                    $question = Question::updateOrCreate(
                         [
-                            'question_id' => $question->id,
-                            'order' => $optionOrder,
+                            'quiz_id' => $quiz->id,
+                            'order' => $questionOrder,
                         ],
                         [
-                            'option_text' => $optData[0],
-                            'option_image' => null,
-                            'is_correct' => $optData[1],
+                            'type' => $type,
+                            'question_text' => $qData['question_text'],
+                            'question_image' => $questionImage,
+                            'score' => 10,
                         ]
                     );
-                    $optionCount++;
+                    $questionCount++;
+
+                    if ($type === 'choice_image' && !empty($qData['options'])) {
+                        foreach ($qData['options'] as $oIndex => $optData) {
+                            $optionOrder = $oIndex + 1;
+
+                            Option::updateOrCreate(
+                                [
+                                    'question_id' => $question->id,
+                                    'order' => $optionOrder,
+                                ],
+                                [
+                                    'option_text' => $optData[0],
+                                    'option_image' => null,
+                                    'is_correct' => $optData[1],
+                                ]
+                            );
+                            $optionCount++;
+                        }
+                    }
+
+                    if (in_array($type, ['essay', 'guess_image'], true) && !empty($qData['essay_answers'])) {
+                        $question->essayAnswers()->delete();
+                        foreach ($qData['essay_answers'] as $ansText) {
+                            EssayAnswer::create([
+                                'question_id' => $question->id,
+                                'option_text' => strtolower($ansText),
+                            ]);
+                        }
+                    }
                 }
             }
         }
@@ -732,28 +754,64 @@ class QuizSeeder extends Seeder
                 ],
             ],
             'kelas 5::Sudut dan Pengolahan Data' => [
-                'title' => 'Kuis Sudut dan Pengolahan Data',
-                'description' => 'Evaluasi pengukuran sudut dengan busur derajat dan penyajian data diagram garis/tabel.',
-                'questions' => [
-                    [
-                        'question_text' => 'Alat yang digunakan untuk mengukur besar sudut secara tepat adalah ...',
-                        'options' => [['Penggaris', false], ['Jangka', false], ['Busur derajat', true], ['Meteran', false]],
+                [
+                    'title' => 'Kuis Sudut dan Pengolahan Data',
+                    'description' => 'Evaluasi pengukuran sudut dengan busur derajat dan penyajian data diagram garis/tabel.',
+                    'questions' => [
+                        [
+                            'question_text' => 'Alat yang digunakan untuk mengukur besar sudut secara tepat adalah ...',
+                            'options' => [['Penggaris', false], ['Jangka', false], ['Busur derajat', true], ['Meteran', false]],
+                        ],
+                        [
+                            'question_text' => 'Besar sudut lurus adalah ...',
+                            'options' => [['90 derajat', false], ['180 derajat', true], ['270 derajat', false], ['360 derajat', false]],
+                        ],
+                        [
+                            'question_text' => 'Satu putaran penuh memiliki besar sudut ...',
+                            'options' => [['90 derajat', false], ['180 derajat', false], ['270 derajat', false], ['360 derajat', true]],
+                        ],
+                        [
+                            'question_text' => 'Diagram yang paling cocok untuk melihat perkembangan suhu atau berat badan dari waktu ke waktu adalah ...',
+                            'options' => [['Diagram garis', true], ['Piktogram', false], ['Diagram lingkaran', false], ['Turus', false]],
+                        ],
+                        [
+                            'question_text' => 'Pada data nilai: 60, 70, 80, 80, 90, nilai yang paling sering muncul adalah ...',
+                            'options' => [['60', false], ['70', false], ['80', true], ['90', false]],
+                        ],
                     ],
-                    [
-                        'question_text' => 'Besar sudut lurus adalah ...',
-                        'options' => [['90 derajat', false], ['180 derajat', true], ['270 derajat', false], ['360 derajat', false]],
-                    ],
-                    [
-                        'question_text' => 'Satu putaran penuh memiliki besar sudut ...',
-                        'options' => [['90 derajat', false], ['180 derajat', false], ['270 derajat', false], ['360 derajat', true]],
-                    ],
-                    [
-                        'question_text' => 'Diagram yang paling cocok untuk melihat perkembangan suhu atau berat badan dari waktu ke waktu adalah ...',
-                        'options' => [['Diagram garis', true], ['Piktogram', false], ['Diagram lingkaran', false], ['Turus', false]],
-                    ],
-                    [
-                        'question_text' => 'Pada data nilai: 60, 70, 80, 80, 90, nilai yang paling sering muncul adalah ...',
-                        'options' => [['60', false], ['70', false], ['80', true], ['90', false]],
+                ],
+                [
+                    'title' => 'Kuis Campuran Sudut dan Pengolahan Data',
+                    'description' => 'Evaluasi lanjutan materi Sudut dan Pengolahan Data dengan tipe soal pilihan ganda, tebak gambar, dan esai.',
+                    'questions' => [
+                        [
+                            'type' => 'choice_image',
+                            'question_text' => 'Sudut yang besarnya lebih dari 90 derajat dan kurang dari 180 derajat disebut ...',
+                            'options' => [['Sudut lancip', false], ['Sudut siku-siku', false], ['Sudut tumpul', true], ['Sudut lurus', false]],
+                        ],
+                        [
+                            'type' => 'choice_image',
+                            'question_text' => 'Diketahui data tinggi badan 5 siswa (cm): 140, 145, 140, 150, 145. Modus dari data tersebut adalah ...',
+                            'options' => [['140 dan 145', true], ['140 saja', false], ['145 saja', false], ['150', false]],
+                        ],
+                        [
+                            'type' => 'guess_image',
+                            'image_key' => 'kelas5_sudut_siku',
+                            'question_text' => 'Perhatikan gambar sudut berikut! Disebut apakah jenis sudut pada gambar di atas?',
+                            'essay_answers' => ['sudut siku-siku', 'siku-siku', 'siku siku', 'sudut siku siku'],
+                        ],
+                        [
+                            'type' => 'guess_image',
+                            'image_key' => 'kelas5_diagram_batang',
+                            'question_text' => 'Perhatikan diagram batang pada gambar! Pada hari apakah nilai ulangan tertinggi diperoleh?',
+                            'essay_answers' => ['rabu', 'hari rabu'],
+                        ],
+                        [
+                            'type' => 'essay',
+                            'image_key' => 'kelas5_essay_sudut_berpelurus',
+                            'question_text' => 'Perhatikan gambar sudut berpelurus di atas! Jika diketahui salah satu sudut besarnya 65 derajat, tentukan besar sudut x beserta langkah perhitungannya!',
+                            'essay_answers' => ['115 derajat', '115', '180 - 65 = 115 derajat'],
+                        ],
                     ],
                 ],
             ],
@@ -890,6 +948,142 @@ class QuizSeeder extends Seeder
                 ],
             ],
         ];
+    }
+
+    /**
+     * Generate gambar JPG untuk soal tebak gambar / esai jika belum tersedia.
+     */
+    private function ensureQuestionImage(string $imageKey): string
+    {
+        $filename = "{$imageKey}.jpg";
+        $relativeDiskPath = "questionsImage/{$filename}";
+        $fullPath = Storage::disk('public')->path($relativeDiskPath);
+
+        if (file_exists($fullPath) || !extension_loaded('gd')) {
+            return "storage/{$relativeDiskPath}";
+        }
+
+        $dir = dirname($fullPath);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        $width = 800;
+        $height = 480;
+        $img = imagecreatetruecolor($width, $height);
+
+        $bg = imagecolorallocate($img, 248, 250, 252);
+        $border = imagecolorallocate($img, 203, 213, 225);
+        $dark = imagecolorallocate($img, 15, 23, 42);
+        $muted = imagecolorallocate($img, 71, 85, 105);
+        $blue = imagecolorallocate($img, 37, 99, 235);
+        $red = imagecolorallocate($img, 220, 38, 38);
+        $emerald = imagecolorallocate($img, 5, 150, 105);
+        $amber = imagecolorallocate($img, 217, 119, 6);
+        $softBlue = imagecolorallocate($img, 219, 234, 254);
+
+        imagefilledrectangle($img, 0, 0, $width, $height, $bg);
+        imagerectangle($img, 12, 12, $width - 13, $height - 13, $border);
+
+        $fontBold = $this->findFont([
+            'C:\\Windows\\Fonts\\segoeuib.ttf',
+            'C:\\Windows\\Fonts\\arialbd.ttf',
+            '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        ]);
+
+        if ($imageKey === 'kelas5_sudut_siku') {
+            $this->drawText($img, $fontBold, 20, 48, 56, $dark, 'Perhatikan Gambar Sudut ABC');
+            imagesetthickness($img, 6);
+            // Garis vertikal AB dan horizontal BC membentuk sudut 90 derajat
+            imageline($img, 260, 115, 260, 360, $blue);
+            imageline($img, 260, 360, 560, 360, $blue);
+            // Kotak tanda siku-siku
+            imagesetthickness($img, 3);
+            imagerectangle($img, 260, 315, 305, 360, $red);
+            // Titik sudut
+            imagefilledellipse($img, 260, 115, 14, 14, $dark);
+            imagefilledellipse($img, 260, 360, 14, 14, $dark);
+            imagefilledellipse($img, 560, 360, 14, 14, $dark);
+
+            $this->drawText($img, $fontBold, 18, 225, 125, $dark, 'A');
+            $this->drawText($img, $fontBold, 18, 225, 375, $dark, 'B');
+            $this->drawText($img, $fontBold, 18, 575, 375, $dark, 'C');
+            $this->drawText($img, $fontBold, 14, 325, 345, $red, '90 derajat');
+        } elseif ($imageKey === 'kelas5_diagram_batang') {
+            $this->drawText($img, $fontBold, 18, 48, 54, $dark, 'Diagram Batang Nilai Ulangan Matematika');
+            imagesetthickness($img, 2);
+            // Sumbu Y dan X
+            imageline($img, 120, 95, 120, 390, $dark);
+            imageline($img, 120, 390, 720, 390, $dark);
+
+            $bars = [
+                ['Senin', 60, $blue],
+                ['Selasa', 80, $emerald],
+                ['Rabu', 90, $amber],
+                ['Kamis', 70, $red],
+            ];
+
+            // Garis bantu horizontal
+            foreach ([20, 40, 60, 80, 100] as $val) {
+                $y = (int) (390 - ($val * 2.6));
+                imageline($img, 115, $y, 710, $y, $border);
+                $this->drawText($img, $fontBold, 12, 65, $y + 5, $muted, (string) $val);
+            }
+
+            $xStart = 175;
+            foreach ($bars as [$label, $value, $color]) {
+                $barHeight = (int) ($value * 2.6);
+                $yTop = 390 - $barHeight;
+                imagefilledrectangle($img, $xStart, $yTop, $xStart + 80, 390, $color);
+                $this->drawText($img, $fontBold, 14, $xStart + 26, $yTop - 10, $dark, (string) $value);
+                $this->drawText($img, $fontBold, 14, $xStart + 12, 422, $dark, $label);
+                $xStart += 135;
+            }
+        } elseif ($imageKey === 'kelas5_essay_sudut_berpelurus') {
+            $this->drawText($img, $fontBold, 18, 48, 54, $dark, 'Gambar Sudut Berpelurus (Garis Lurus = 180 derajat)');
+            imagesetthickness($img, 5);
+            // Garis lurus PQ
+            imageline($img, 120, 340, 680, 340, $dark);
+            // Garis miring OR membentuk 65 derajat di kanan dan x derajat di kiri
+            imageline($img, 400, 340, 560, 130, $blue);
+            // Busur setengah lingkaran
+            imagesetthickness($img, 3);
+            imagefilledellipse($img, 400, 340, 14, 14, $red);
+            imagearc($img, 400, 340, 160, 160, 180, 360, $red);
+
+            $this->drawText($img, $fontBold, 16, 100, 370, $dark, 'P');
+            $this->drawText($img, $fontBold, 16, 392, 375, $dark, 'O');
+            $this->drawText($img, $fontBold, 16, 685, 370, $dark, 'Q');
+            $this->drawText($img, $fontBold, 16, 570, 130, $dark, 'R');
+
+            imagefilledrectangle($img, 240, 220, 345, 260, $softBlue);
+            $this->drawText($img, $fontBold, 16, 260, 248, $blue, 'x = ?');
+            $this->drawText($img, $fontBold, 16, 480, 295, $red, '65 derajat');
+        }
+
+        imagejpeg($img, $fullPath, 90);
+        imagedestroy($img);
+
+        return "storage/{$relativeDiskPath}";
+    }
+
+    private function drawText($img, ?string $fontPath, int $size, int $x, int $y, int $color, string $text): void
+    {
+        if ($fontPath) {
+            imagettftext($img, $size, 0, $x, $y, $color, $fontPath, $text);
+        } else {
+            imagestring($img, 5, $x, max(0, $y - 14), $text, $color);
+        }
+    }
+
+    private function findFont(array $candidates): ?string
+    {
+        foreach ($candidates as $path) {
+            if (file_exists($path)) {
+                return $path;
+            }
+        }
+        return null;
     }
 }
 
