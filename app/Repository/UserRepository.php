@@ -339,8 +339,27 @@ class UserRepository implements UserRepositoryInterface
             $totalQuizzes = $quizzes->count();
             $activeQuizzes = $quizzes->where('is_active', true)->count();
 
-            // Completed quizzes from AnswersHistory
-            $answersHistory = AnswersHistory::whereIn('class_id', $classIds)->get();
+            // Completed quizzes from AnswersHistory (only for currently enrolled students in each class and current academic year)
+            $answersHistory = $classes->isEmpty()
+                ? collect()
+                : AnswersHistory::whereIn('class_id', $classIds)
+                    ->whereExists(function ($query) {
+                        $query->select(DB::raw(1))
+                            ->from('class_students')
+                            ->whereColumn('class_students.class_id', 'answers_history.class_id')
+                            ->whereColumn('class_students.student_id', 'answers_history.student_id');
+                    })
+                    ->where(function ($query) use ($classes) {
+                        foreach ($classes as $class) {
+                            $query->orWhere(function ($q) use ($class) {
+                                $q->where('class_id', $class->id);
+                                if (!empty($class->academic_year)) {
+                                    $q->where('class_academic_year', $class->academic_year);
+                                }
+                            });
+                        }
+                    })
+                    ->get();
             $completedQuizzesCount = $answersHistory->count();
 
             // Perfect scores (percentage_score >= 100 or correct_answers == total_questions)
@@ -354,7 +373,8 @@ class UserRepository implements UserRepositoryInterface
             $totalLessonsCount = $lessons->count();
 
             // Progress breakdown per class
-            $classProgress = $classes->map(function ($class) use ($answersHistory) {
+            $totalPossibleQuizzes = 0;
+            $classProgress = $classes->map(function ($class) use ($answersHistory, &$totalPossibleQuizzes) {
                 $classLessons = Lesson::where('class_id', $class->id)->get();
                 $classLessonIds = $classLessons->pluck('id');
                 $classQuizzesCount = Quiz::whereIn('lesson_id', $classLessonIds)->count();
@@ -364,6 +384,7 @@ class UserRepository implements UserRepositoryInterface
 
                 $studentsCount = DB::table('class_students')->where('class_id', $class->id)->count();
                 $totalPossible = $studentsCount * $classQuizzesCount;
+                $totalPossibleQuizzes += $totalPossible;
 
                 $percentage = $totalPossible > 0 ? round(($completedCount / $totalPossible) * 100) : 0;
 
@@ -374,6 +395,7 @@ class UserRepository implements UserRepositoryInterface
                     'completed_quizzes' => $completedCount,
                     'total_quizzes' => $classQuizzesCount,
                     'total_students' => $studentsCount,
+                    'total_possible' => $totalPossible,
                     'percentage' => $percentage,
                 ];
             });
@@ -390,8 +412,8 @@ class UserRepository implements UserRepositoryInterface
                     'stats' => [
                         'quizzes_completed' => [
                             'completed' => $completedQuizzesCount,
-                            'total' => $totalQuizzes,
-                            'formatted' => $completedQuizzesCount . '/' . ($totalQuizzes > 0 ? $totalQuizzes : 0)
+                            'total' => $totalPossibleQuizzes,
+                            'formatted' => $completedQuizzesCount . '/' . $totalPossibleQuizzes
                         ],
                         'lessons_completed' => [
                             'completed' => $completedLessonsCount,
@@ -405,8 +427,8 @@ class UserRepository implements UserRepositoryInterface
                         ],
                         'perfect_scores' => [
                             'perfect' => $perfectScoresCount,
-                            'total' => $completedQuizzesCount,
-                            'formatted' => $perfectScoresCount . '/' . ($completedQuizzesCount > 0 ? $completedQuizzesCount : 0)
+                            'total' => $totalPossibleQuizzes,
+                            'formatted' => $perfectScoresCount . '/' . $totalPossibleQuizzes
                         ],
                         'total_students' => $totalStudents,
                         'total_classes' => $totalClasses,
