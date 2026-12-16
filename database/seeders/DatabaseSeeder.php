@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             QuizSeeder::class,
             AdditionalGuruSeeder::class,
             StudentSeeder::class,
+            StudentQuizHistorySeeder::class,
         ]);
     }
 }

@@ -812,6 +812,16 @@ class QuizSeeder extends Seeder
                             'question_text' => 'Perhatikan gambar sudut berpelurus di atas! Jika diketahui salah satu sudut besarnya 65 derajat, tentukan besar sudut x beserta langkah perhitungannya!',
                             'essay_answers' => ['115 derajat', '115', '180 - 65 = 115 derajat'],
                         ],
+                        [
+                            'type' => 'essay',
+                            'question_text' => 'Sebuah segitiga memiliki dua sudut yang besarnya 50 derajat dan 60 derajat. Hitunglah besar sudut ketiga pada segitiga tersebut dan jelaskan caranya!',
+                            'essay_answers' => ['70 derajat', '70', '180 - (50 + 60) = 70 derajat'],
+                        ],
+                        [
+                            'type' => 'essay',
+                            'question_text' => 'Nilai ulangan Matematika Dina adalah 80, 90, 75, 85, dan 70. Berapakah rata-rata (mean) nilai ulangan Dina? Tuliskan langkah perhitungannya!',
+                            'essay_answers' => ['80', 'rata-rata 80', '(80 + 90 + 75 + 85 + 70) / 5 = 80'],
+                        ],
                     ],
                 ],
             ],
